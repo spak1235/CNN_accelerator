@@ -2,7 +2,7 @@
 
 A pure RTL SystemVerilog/Verilog CNN accelerator targeting the **AMD Artix-7 AC701 (`xc7a200tfbg676-2`)** FPGA, optimized with **Block RAM streaming**, **line buffers**, and **transposed 5-tap cascaded `DSP48E1` chains**.
 
-Verified **100% bit-for-bit** against a quantization-aware trained (QAT) Python/NumPy reference across every intermediate feature-map layer, FC logits, and argmax prediction in **Vivado XSim 2025.2**, and fully placed, routed, and timing-closed at **150 MHz**.
+Verified **100% bit-for-bit** against a quantization-aware trained (QAT) Python/NumPy reference in **Vivado XSim 2025.2** — including **every intermediate layer** on single-image verification and **all 10,000 MNIST test images** (`100,000 / 100,000` exact FC logits, `0` mismatches, `0` `X`/`Z`, back-to-back with no resets between images) — and fully placed, routed, and timing-closed at **150 MHz**.
 
 ---
 
@@ -320,6 +320,24 @@ LAYER-BY-LAYER CROSS-CHECK: PYTHON (int) vs VIVADO XSIM
 ==========================================================
 OVERALL RESULT: ALL LAYERS MATCH 100% BIT-FOR-BIT!
 ```
+
+### Full 10,000-Image MNIST Test Set Verification in Vivado XSim
+
+All **10,000 real MNIST test images** were streamed back-to-back through `top_module` in a single XSim session (`62.8 s`, **zero resets between images**) and checked against the exact integer Python reference:
+
+```text
+  Images completed (no reset!) : 10,000 / 10,000
+  Images with X / Z values     : 0
+  Exact logit mismatches       : 0 / 100,000
+  Predicted digit mismatches   : 0 / 10,000
+  RTL accuracy vs true labels  : 95.07% (9,507 / 10,000)
+  Python acc vs true labels    : 95.07% (9,507 / 10,000)
+```
+
+| Digit | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | **Overall** |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Correct / Total | `960/980` | `1118/1135` | `988/1032` | `950/1010` | `942/982` | `839/892` | `923/958` | `967/1028` | `885/974` | `935/1009` | **`9,507/10,000`** |
+| Accuracy | `98.0%` | `98.5%` | `95.7%` | `94.1%` | `95.9%` | `94.1%` | `96.3%` | `94.1%` | `90.9%` | `92.7%` | **`95.07%`** |
 
 ---
 
