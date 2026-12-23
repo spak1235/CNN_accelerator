@@ -22,94 +22,117 @@
 
 module max_pooling_1(
     input clk, rst,
-    input signed [31:0] image [63:0],
     input inp_valid,
 
-    output reg signed [31:0] rout [15:0],
+    output in_re,
+    output [7:0] in_raddr,
+    input [7:0] in_rdata,
+
+    output out_we,
+    output [5:0] out_waddr,
+    output [7:0] out_wdata,
+
     output reg valid
     );
 
-    localparam IDLE = 2'b00;
-    localparam CALC = 2'b01;
-    localparam CLEAR = 2'b10;
-    
-    reg [1:0] state;
-    reg [31:0] op_row_counter;
-    reg [31:0] op_col_counter;
-    wire [31:0] op_counter;
-    
-    wire [31:0] ip_0;
-    wire [31:0] ip_1;
-    wire [31:0] ip_2;
-    wire [31:0] ip_3;
-    
-    wire comp_0_1;
-    wire comp_0_2;
-    wire comp_0_3;
-    wire comp_1_2;
-    wire comp_1_3;
-    wire comp_2_3;
-    
-    wire [5:0] comp;
-    
-    assign op_counter = (op_row_counter * 32'd4) + op_col_counter;
-    
-    assign ip_0 = ((op_row_counter*32'd2) * 32'd8) + (op_col_counter*32'd2);
-    assign ip_1 = ((op_row_counter*32'd2) * 32'd8) + ((op_col_counter*32'd2) + 1'b1);
-    assign ip_2 = (((op_row_counter*32'd2) + 1'b1) * 32'd8) + (op_col_counter*32'd2);
-    assign ip_3 = (((op_row_counter*32'd2) + 1'b1) * 32'd8) + ((op_col_counter*32'd2) + 1'b1);
-    
-    assign comp_0_1 = (image[ip_0] >= image[ip_1]);
-    assign comp_0_2 = (image[ip_0] >= image[ip_2]);
-    assign comp_0_3 = (image[ip_0] >= image[ip_3]);
-    assign comp_1_2 = (image[ip_1] >= image[ip_2]);
-    assign comp_1_3 = (image[ip_1] >= image[ip_3]);
-    assign comp_2_3 = (image[ip_2] >= image[ip_3]);
-    
-    assign comp = {comp_0_1, comp_0_2, comp_0_3, comp_1_2, comp_1_3, comp_2_3}; 
+    localparam IDLE  = 3'b000;
+    localparam READ  = 3'b001;
+    localparam FLUSH = 3'b010;
+    localparam WRITE = 3'b011;
+    localparam DONE  = 3'b100;
+
+    reg [2:0] state;
+    reg [1:0] ch;
+    reg [1:0] op_row;
+    reg [1:0] op_col;
+    reg [1:0] sub;
+
+    reg cap_en;
+    reg [1:0] cap_sub;
+    reg signed [7:0] max_val;
+
+    assign in_re = (state == READ);
+    assign in_raddr = {ch, op_row, sub[1], op_col, sub[0]};
+
+    assign out_we = (state == WRITE);
+    assign out_waddr = {ch, op_row, op_col};
+    assign out_wdata = max_val;
+
+    wire signed [7:0] d = in_rdata;
 
     always@(posedge clk) begin
         if(rst) begin
             state <= IDLE;
-            op_row_counter <= 32'd0;
-            op_col_counter <= 32'd0;
+            ch <= 2'd0;
+            op_row <= 2'd0;
+            op_col <= 2'd0;
+            sub <= 2'd0;
+            cap_en <= 1'b0;
+            cap_sub <= 2'd0;
+            max_val <= 8'sd0;
             valid <= 1'b0;
         end
         else begin
+            if(cap_en) begin
+                if(cap_sub == 2'd0)
+                    max_val <= d;
+                else if(d > max_val)
+                    max_val <= d;
+            end
+
             case(state)
                 IDLE: begin
                     valid <= 1'b0;
-                    op_row_counter <= 32'd0;
-                    op_col_counter <= 32'd0;
+                    cap_en <= 1'b0;
+                    ch <= 2'd0;
+                    op_row <= 2'd0;
+                    op_col <= 2'd0;
+                    sub <= 2'd0;
                     if(inp_valid)
-                        state <= CALC;
+                        state <= READ;
                 end
-                CALC: begin
-                    if(op_counter < 32'd64) begin
-                        if(op_col_counter < 32'd7)
-                            op_col_counter <= op_col_counter + 1'b1;
-                        else begin
-                            op_row_counter <= op_row_counter + 1'b1;
-                            op_col_counter <= 32'd0;
-                        end
-                        
-                        if(comp[5:3] == 3'b111)
-                            rout[op_counter] <= image[ip_0];
-                        else if({comp[5], comp[2:1]} == 3'b011)
-                            rout[op_counter] <= image[ip_1];
-                        else if({comp[5], comp[2], comp[0]} == 3'b001)
-                            rout[op_counter] <= image[ip_2];
-                        else
-                            rout[op_counter] <= image[ip_3];
+                READ: begin
+                    cap_en <= 1'b1;
+                    cap_sub <= sub;
+                    if(sub < 2'd3)
+                        sub <= sub + 1'b1;
+                    else
+                        state <= FLUSH;
+                end
+                FLUSH: begin
+                    cap_en <= 1'b0;
+                    state <= WRITE;
+                end
+                WRITE: begin
+                    sub <= 2'd0;
+                    if(op_col < 2'd3) begin
+                        op_col <= op_col + 1'b1;
+                        state <= READ;
                     end
                     else begin
-                        state <= CLEAR;
+                        op_col <= 2'd0;
+                        if(op_row < 2'd3) begin
+                            op_row <= op_row + 1'b1;
+                            state <= READ;
+                        end
+                        else begin
+                            op_row <= 2'd0;
+                            if(ch < 2'd2) begin
+                                ch <= ch + 1'b1;
+                                state <= READ;
+                            end
+                            else begin
+                                ch <= 2'd0;
+                                state <= DONE;
+                            end
+                        end
                     end
                 end
-                CLEAR: begin
+                DONE: begin
                     valid <= 1'b1;
                     state <= IDLE;
                 end
+                default: state <= IDLE;
             endcase
         end
     end

@@ -22,45 +22,57 @@
 
 module block_1(
     input clk, rst,
-    input signed [31:0] image [784:0],
-    input signed [31:0] bias [2:0],
     input inp_valid,
 
-    input signed [31:0] weight_0_0 [24:0],
-    input signed [31:0] weight_0_1 [24:0],
-    input signed [31:0] weight_0_2 [24:0],
+    output img_re,
+    output [9:0] img_raddr,
+    input [7:0] img_rdata,
 
-    output signed [31:0] rout_0 [143:0],
-    output valid_0,
+    input out_re,
+    input [7:0] out_raddr,
+    output [23:0] out_rdata,
 
-    output signed [31:0] rout_1 [143:0],
-    output valid_1,
-
-    output signed [31:0] rout_2 [143:0],
-    output valid_2
+    output valid
     );
 
-    wire signed [31:0] conv_0 [575:0];
-    wire signed [31:0] conv_1 [575:0];
-    wire signed [31:0] conv_2 [575:0];
-    wire conv_0_valid;
-    wire conv_1_valid;
-    wire conv_2_valid;
+    wire conv_we;
+    wire [9:0] conv_waddr;
+    wire [23:0] conv_wdata;
+    wire conv_valid;
 
-    conv_layer_1 conv_layer(clk, rst, image, bias, inp_valid, weight_0_0, weight_0_1, weight_0_2, conv_0, conv_0_valid, conv_1, conv_1_valid, conv_2, conv_2_valid);
+    wire pool_in_re;
+    wire [9:0] pool_in_raddr;
+    wire [23:0] pool_in_rdata;
 
-    wire signed [31:0] pool_0 [143:0];
-    wire signed [31:0] pool_1 [143:0];
-    wire signed [31:0] pool_2 [143:0];
-    wire pool_0_valid;
-    wire pool_1_valid;
-    wire pool_2_valid;
+    bram_sdp #(.DATA_WIDTH(24), .DEPTH(576), .ADDR_WIDTH(10)) b1_conv_bram(
+        clk, conv_we, conv_waddr, conv_wdata, pool_in_re, pool_in_raddr, pool_in_rdata
+    );
 
-    max_pooling max_pool_0(clk, rst, conv_0, conv_0_valid, pool_0, pool_0_valid);
-    max_pooling max_pool_1(clk, rst, conv_1, conv_1_valid, pool_1, pool_1_valid);
-    max_pooling max_pool_2(clk, rst, conv_2, conv_2_valid, pool_2, pool_2_valid);
+    wire pool_we;
+    wire [7:0] pool_waddr;
+    wire [23:0] pool_wdata;
+    wire pool_valid;
 
-    relu relu_0(clk, rst, pool_0, pool_0_valid, rout_0, valid_0);
-    relu relu_1(clk, rst, pool_1, pool_1_valid, rout_1, valid_1);
-    relu relu_2(clk, rst, pool_2, pool_2_valid, rout_2, valid_2);
+    wire relu_in_re;
+    wire [7:0] relu_in_raddr;
+    wire [23:0] relu_in_rdata;
+
+    bram_sdp #(.DATA_WIDTH(24), .DEPTH(144), .ADDR_WIDTH(8)) b1_pool_bram(
+        clk, pool_we, pool_waddr, pool_wdata, relu_in_re, relu_in_raddr, relu_in_rdata
+    );
+
+    wire relu_we;
+    wire [7:0] relu_waddr;
+    wire [23:0] relu_wdata;
+
+    bram_sdp #(.DATA_WIDTH(24), .DEPTH(144), .ADDR_WIDTH(8)) b1_relu_bram(
+        clk, relu_we, relu_waddr, relu_wdata, out_re, out_raddr, out_rdata
+    );
+
+    conv_layer_1 conv_layer(clk, rst, inp_valid, img_re, img_raddr, img_rdata, conv_we, conv_waddr, conv_wdata, conv_valid);
+
+    max_pooling max_pool(clk, rst, conv_valid, pool_in_re, pool_in_raddr, pool_in_rdata, pool_we, pool_waddr, pool_wdata, pool_valid);
+
+    relu relu_inst(clk, rst, pool_valid, relu_in_re, relu_in_raddr, relu_in_rdata, relu_we, relu_waddr, relu_wdata, valid);
+
 endmodule

@@ -33,8 +33,10 @@ module conv_chunk_base(
 
     localparam IDLE = 3'b000;
     localparam CALC = 3'b001;
+    localparam FINALIZE = 3'b101;
     localparam SHIFT = 3'b010;
     localparam RESET = 3'b011;
+    localparam WAIT_RST = 3'b110;
     localparam CLEAR = 3'b100;
     
     reg [2:0] state;
@@ -98,13 +100,16 @@ module conv_chunk_base(
                         end
                     end
                     else begin
-                        state <= SHIFT;
+                        state <= FINALIZE;
                     end
                     
 //debugging                    
 //                    if(op_counter == 32'd0)
 //                        $display("kernel=%0d img=%0d wt=%0d temp=%0d", kernel_counter, image[ip_counter], weight[kernel_counter], temp_rout);
 
+                end
+                FINALIZE: begin
+                    state <= SHIFT;
                 end
                 SHIFT: begin
 
@@ -120,6 +125,9 @@ module conv_chunk_base(
                 
                 RESET: begin
                     kernel_rst <= 1'b1;
+                    state <= WAIT_RST;                    
+                end
+                WAIT_RST: begin
                     kernel_row_counter <= 32'd0;
                     kernel_col_counter <= 32'd0;
                     
@@ -137,7 +145,6 @@ module conv_chunk_base(
                         state <= CLEAR;
                     end
                 end
-                
                 CLEAR: begin
                     kernel_rst <= 1'b1;
                     valid <= 1'b1;

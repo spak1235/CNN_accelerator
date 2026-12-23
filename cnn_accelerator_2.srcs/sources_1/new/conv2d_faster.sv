@@ -148,6 +148,7 @@ module conv2d_faster(
                     valid <= 1'b1;
                     state <= IDLE;
                 end
+                default: state <= IDLE;
             endcase
         end
     end

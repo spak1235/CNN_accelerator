@@ -21,22 +21,22 @@
 
 
 module mac(
-    input clk, rst,
-    input signed [31:0] a, b,
-    input signed [63:0] c,
+    input clk, rst, clr, en,
+    input signed [8:0] a,
+    input signed [7:0] b,
 
-    output reg signed [63:0] rout
+    output reg signed [31:0] rout
     );
 
-    wire signed [63:0] mul;
+    (* use_dsp = "yes" *)
+    wire signed [16:0] mul;
 
     assign mul = a*b;
 
     always@(posedge clk) begin
-        if(rst) rout <= 64'sd0;
-
-        else begin
-            rout <= mul + c;
-        end
+        if(rst||clr)
+            rout <= 32'sd0;
+        else if(en)
+            rout <= rout + mul;
     end
 endmodule

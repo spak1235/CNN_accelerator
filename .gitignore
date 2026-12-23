@@ -1,0 +1,35 @@
+# Vivado generated files and directories
+*.cache/
+*.hw/
+*.ip_user_files/
+*.runs/
+*.sim/
+*.gen/
+.Xil/
+*.jou
+*.log
+*.str
+*.pb
+*.dcp
+*.wdb
+*.wdf
+*.rpt
+*.rpx
+*.vds
+*.vdi
+*.xsa
+*.bit
+webtalk_*.xml
+vivado*.xml
+xsim.dir/
+
+# Python cache & downloaded dataset
+__pycache__/
+*.pyc
+mnist_data/
+xsim_verify/
+
+# OS / Editor
+.DS_Store
+*.swp
+*~

@@ -22,91 +22,107 @@
 
 module full_nn(
     input clk, rst,
-    input signed [31:0] image [47:0],
     input inp_valid,
-    
+
+    output in_re,
+    output [5:0] in_raddr,
+    input [7:0] in_rdata,
+
     output reg signed [31:0] rout [9:0],
     output reg valid
     );
 
-    localparam IDLE = 2'b00;
-    localparam CALC = 2'b01;
-    localparam CLEAR = 2'b10;
-    
-    reg [1:0] state;
-    
+    localparam IDLE  = 3'b000;
+    localparam CALC  = 3'b001;
+    localparam FLUSH = 3'b010;
+    localparam WRITE = 3'b011;
+    localparam DONE  = 3'b100;
+
+    reg [2:0] state;
+    reg [3:0] out_idx;
+    reg [5:0] feat_idx;
+    reg mac_clr;
+    reg mac_en;
+
     reg signed [7:0] bias_mem [9:0];
-    reg signed [31:0] bias [9:0];
-    
-    genvar i;
-    
-    reg signed [7:0] weight_mem [479:0];
-    reg signed [31:0] weight [479:0];
-    reg [31:0] counter;
-    reg mac_rst;
-    reg signed [63:0] temp_rout [9:0];
 
-    integer k;
-    
     initial begin
-        $readmemh("full_nn_weight.mem", weight_mem);
         $readmemh("bias_3.mem", bias_mem);
-
-        for(k=0; k<480; k=k+1) weight[k] = {{24{weight_mem[k][7]}}, weight_mem[k]};
-
-        for(k=0; k<10; k=k+1) bias[k] = {{24{bias_mem[k][7]}}, bias_mem[k]};
-
     end
-    
-    generate
-        for(i = 0; i < 10; i = i+1'b1) begin: mac_block
-            mac mac_unit(
-                clk,
-                rst||mac_rst,
-                image[counter],
-                weight[(i*32'd48)+counter],
-                temp_rout[i],
-                temp_rout[i]
-            );
-        end
-    endgenerate
-    
+
+    wire [8:0] w_base;
+    wire [8:0] w_raddr;
+
+    assign w_base = ({5'd0, out_idx} << 5) + ({5'd0, out_idx} << 4);
+    assign w_raddr = w_base + {3'd0, feat_idx};
+
+    assign in_re = (state == CALC);
+    assign in_raddr = feat_idx;
+
+    wire [7:0] w_rdata;
+
+    rom_sync #(.DATA_WIDTH(8), .DEPTH(480), .MEM_FILE("full_nn_weight.mem")) weight_rom(clk, in_re, w_raddr, w_rdata);
+
+    wire signed [8:0] in_ext;
+    wire signed [31:0] acc;
+
+    assign in_ext = {in_rdata[7], in_rdata};
+
+    mac mac_unit(clk, rst, mac_clr, mac_en, in_ext, $signed(w_rdata), acc);
+
     integer j;
-    
+
     always@(posedge clk) begin
         if(rst) begin
             state <= IDLE;
-            counter <= 32'd0;
+            out_idx <= 4'd0;
+            feat_idx <= 6'd0;
+            mac_clr <= 1'b1;
+            mac_en <= 1'b0;
             valid <= 1'b0;
-            mac_rst <= 1'b1;
+            for(j = 0; j < 10; j = j + 1)
+                rout[j] <= 32'sd0;
         end
         else begin
             case(state)
                 IDLE: begin
-                    counter <= 32'd0;
-                    mac_rst <= 1'b1;
                     valid <= 1'b0;
-                    if(inp_valid) begin
-                        mac_rst <= 1'b0;
+                    mac_clr <= 1'b1;
+                    mac_en <= 1'b0;
+                    out_idx <= 4'd0;
+                    feat_idx <= 6'd0;
+                    if(inp_valid)
                         state <= CALC;
-                    end
                 end
                 CALC: begin
-                    if(counter < 47) 
-                        counter <= counter + 1'b1;
-                    else 
-                        state <= CLEAR;
+                    mac_clr <= 1'b0;
+                    mac_en <= 1'b1;
+                    if(feat_idx < 6'd47)
+                        feat_idx <= feat_idx + 1'b1;
+                    else
+                        state <= FLUSH;
                 end
-                CLEAR: begin
-                    for(j = 0; j < 10; j = j + 1) begin
-                        rout[j] <= temp_rout[j]+bias[j];
-                        //if((temp_rout[j]>>>12) + bias[j] > 64'sd127) rout[j] <= 32'sd127;
-                        //else if((temp_rout[j]>>>12) + bias[j] < -64'sd128) rout[j] <= -32'sd128;
-                        //else rout[j] <= (temp_rout[j]>>>12) + bias[j];
+                FLUSH: begin
+                    mac_en <= 1'b0;
+                    state <= WRITE;
+                end
+                WRITE: begin
+                    rout[out_idx] <= acc + bias_mem[out_idx];
+                    mac_clr <= 1'b1;
+                    mac_en <= 1'b0;
+                    feat_idx <= 6'd0;
+                    if(out_idx < 4'd9) begin
+                        out_idx <= out_idx + 1'b1;
+                        state <= CALC;
                     end
+                    else
+                        state <= DONE;
+                end
+                DONE: begin
                     valid <= 1'b1;
                     state <= IDLE;
                 end
+                default: state <= IDLE;
             endcase
         end
     end

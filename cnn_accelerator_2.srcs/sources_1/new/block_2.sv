@@ -22,64 +22,57 @@
 
 module block_2(
     input clk, rst,
-    input signed [31:0] image_0 [143:0],
-    input signed [31:0] image_1 [143:0],
-    input signed [31:0] image_2 [143:0],
-    input signed [31:0] bias [2:0],
-    input inp_valid_0,
-    input inp_valid_1,
-    input inp_valid_2,
+    input inp_valid,
 
-    input signed [31:0] weight_0_0 [24:0],
-    input signed [31:0] weight_0_1 [24:0],
-    input signed [31:0] weight_0_2 [24:0],
-    input signed [31:0] weight_1_0 [24:0],
-    input signed [31:0] weight_1_1 [24:0],
-    input signed [31:0] weight_1_2 [24:0],
-    input signed [31:0] weight_2_0 [24:0],
-    input signed [31:0] weight_2_1 [24:0],
-    input signed [31:0] weight_2_2 [24:0],
+    output in_re,
+    output [7:0] in_raddr,
+    input [23:0] in_rdata,
 
-    output reg signed [31:0] rout_0 [15:0],
-    output reg valid_0,
-    output reg signed [31:0] rout_1 [15:0],
-    output reg valid_1,
-    output reg signed [31:0] rout_2 [15:0],
-    output reg valid_2
+    input out_re,
+    input [5:0] out_raddr,
+    output [7:0] out_rdata,
+
+    output valid
     );
 
-    wire signed [31:0] conv_0 [63:0];
-    wire signed [31:0] conv_1 [63:0];
-    wire signed [31:0] conv_2 [63:0];
-    wire conv_0_valid;
-    wire conv_1_valid;
-    wire conv_2_valid;
+    wire conv_we;
+    wire [7:0] conv_waddr;
+    wire [7:0] conv_wdata;
+    wire conv_valid;
 
-    conv_chunk conv_comp(clk, rst, image_0, image_1, image_2, bias, inp_valid_0, inp_valid_1, inp_valid_2,
-        weight_0_0,
-        weight_0_1,
-        weight_0_2,
-        weight_1_0,
-        weight_1_1,
-        weight_1_2,
-        weight_2_0,
-        weight_2_1,
-        weight_2_2,
-        conv_0, conv_0_valid, conv_1, conv_1_valid, conv_2, conv_2_valid);
+    wire pool_in_re;
+    wire [7:0] pool_in_raddr;
+    wire [7:0] pool_in_rdata;
 
-    wire signed [31:0] pool_0 [15:0];
-    wire signed [31:0] pool_1 [15:0];
-    wire signed [31:0] pool_2 [15:0];
-    wire pool_0_valid;
-    wire pool_1_valid;
-    wire pool_2_valid;
+    bram_sdp #(.DATA_WIDTH(8), .DEPTH(192), .ADDR_WIDTH(8)) b2_conv_bram(
+        clk, conv_we, conv_waddr, conv_wdata, pool_in_re, pool_in_raddr, pool_in_rdata
+    );
 
-    max_pooling_1 max_pool_0(clk, rst, conv_0, conv_0_valid, pool_0, pool_0_valid);
-    max_pooling_1 max_pool_1(clk, rst, conv_1, conv_1_valid, pool_1, pool_1_valid);
-    max_pooling_1 max_pool_2(clk, rst, conv_2, conv_2_valid, pool_2, pool_2_valid);
+    wire pool_we;
+    wire [5:0] pool_waddr;
+    wire [7:0] pool_wdata;
+    wire pool_valid;
 
-    relu_1 relu_0(clk, rst, pool_0, pool_0_valid, rout_0, valid_0);
-    relu_1 relu_1(clk, rst, pool_1, pool_1_valid, rout_1, valid_1);
-    relu_1 relu_2(clk, rst, pool_2, pool_2_valid, rout_2, valid_2);
+    wire relu_in_re;
+    wire [5:0] relu_in_raddr;
+    wire [7:0] relu_in_rdata;
+
+    bram_sdp #(.DATA_WIDTH(8), .DEPTH(48), .ADDR_WIDTH(6)) b2_pool_bram(
+        clk, pool_we, pool_waddr, pool_wdata, relu_in_re, relu_in_raddr, relu_in_rdata
+    );
+
+    wire relu_we;
+    wire [5:0] relu_waddr;
+    wire [7:0] relu_wdata;
+
+    bram_sdp #(.DATA_WIDTH(8), .DEPTH(48), .ADDR_WIDTH(6)) b2_relu_bram(
+        clk, relu_we, relu_waddr, relu_wdata, out_re, out_raddr, out_rdata
+    );
+
+    conv_chunk conv_comp(clk, rst, inp_valid, in_re, in_raddr, in_rdata, conv_we, conv_waddr, conv_wdata, conv_valid);
+
+    max_pooling_1 max_pool(clk, rst, conv_valid, pool_in_re, pool_in_raddr, pool_in_rdata, pool_we, pool_waddr, pool_wdata, pool_valid);
+
+    relu_1 relu_inst(clk, rst, pool_valid, relu_in_re, relu_in_raddr, relu_in_rdata, relu_we, relu_waddr, relu_wdata, valid);
 
 endmodule
